@@ -1,11 +1,16 @@
 # termux-asterisk ☎️
 
-Android **Termux** 안의 `proot-distro` Debian 컨테이너에 **로컬 Asterisk SIP 서버**를 한 줄로 설치하는 스크립트입니다.
+Android **Termux** 안의 `proot-distro` **Ubuntu 24.04 LTS** 컨테이너에 **로컬 Asterisk SIP 서버**를 한 줄로 설치하는 스크립트입니다.
 
 - **루트(root) 권한 없음** — 일반 Termux 앱에서 실행
 - **외부 SIP 트렁크·전화번호 없음** — 같은 Wi‑Fi에 연결된 기기끼리 **Linphone**으로 무료 통화 테스트
 - 내선 `1001`, `1002`, `1003`과 에코/소리/시간/IVR 테스트 번호 제공
 - 다시 실행해도 **기존 비밀번호와 계정을 유지**
+
+> **왜 Debian이 아니라 Ubuntu 24.04인가요?**
+> Debian 12(Bookworm)와 Debian 13(Trixie)은 `asterisk` 패키지를 더 이상 제공하지 않아 `E: Package 'asterisk' has no installation candidate` 오류가 납니다. Ubuntu 24.04 LTS(`noble`)는 `universe` 저장소에 `asterisk`(**1:20.6.0**)를 `arm64`용으로 제공하므로 Ubuntu 24.04 컨테이너를 사용합니다.
+>
+> 이전 버전 스크립트로 이미 Debian 컨테이너를 만들었다면, 지우는 명령은 맨 아래 [예전 Debian 컨테이너 정리](#예전-debian-컨테이너-정리)에 있습니다.
 
 ---
 
@@ -14,7 +19,7 @@ Android **Termux** 안의 `proot-distro` Debian 컨테이너에 **로컬 Asteris
 - Android 휴대폰/태블릿에 설치한 [Termux](https://f-droid.org/packages/com.termux/) (F‑Droid 버전 권장)
 - 서버로 쓸 기기와 통화할 기기들이 **같은 Wi‑Fi**에 연결되어 있을 것
 - Linphone (또는 SIP를 지원하는 다른 앱)을 설치한 다른 기기 1대 이상
-- 저장 공간 수백 MB와 인터넷 연결 (Debian 이미지 및 Asterisk 패키지 다운로드용)
+- 저장 공간 수백 MB~1 GB 안팎과 인터넷 연결 (Ubuntu 이미지 및 Asterisk 패키지 다운로드용)
 
 ---
 
@@ -29,11 +34,11 @@ pkg install -y curl && bash <(curl -fsSL https://raw.githubusercontent.com/cheol
 설치 스크립트가 하는 일:
 
 1. `proot-distro`가 없으면 `pkg install -y proot-distro`로 설치
-2. `proot-distro` 버전을 확인해 Debian 이미지 이름 결정
-   - v5 이상: `debian:12` (OCI 태그)
-   - v4 이하: `debian` (레거시 별칭)
-   - 이미 Debian 컨테이너가 있으면 새로 설치하지 않고 재사용
-3. Debian 안에서 `apt-get update` 후 `asterisk`, `openssl` 설치 (`asterisk` 바이너리가 없으면 오류로 중단)
+2. `proot-distro` 버전을 확인해 Ubuntu 이미지 이름 결정
+   - v5 이상: `ubuntu:24.04` (OCI 태그, 컨테이너 이름은 `ubuntu`로 생성됨)
+   - v4 이하: `ubuntu` (레거시 별칭)
+   - 이미 Ubuntu 컨테이너가 있으면 (`containers/ubuntu/rootfs` 또는 `installed-rootfs/ubuntu`) 새로 설치하지 않고 재사용
+3. Ubuntu 안에서 `universe` 저장소가 활성화되어 있는지 확인(없으면 `ubuntu.sources`/`sources.list`에 추가)하고 `apt-get update` 후 `asterisk`, `openssl` 설치 (`asterisk` 바이너리가 없으면 오류로 중단)
 4. 기존 `/etc/asterisk/{pjsip,rtp,extensions}.conf`가 있으면 최초 한 번만 `*.orig`로 백업
 5. 내선 `1001`, `1002`, `1003`용 **무작위 비밀번호**(영문+숫자 12자리)를 생성해 계정 파일과 설정에 기록
    - 이미 `/root/.asterisk-accounts.txt`가 있으면 기존 비밀번호를 그대로 유지
@@ -51,12 +56,12 @@ pkg install -y curl && bash <(curl -fsSL https://raw.githubusercontent.com/cheol
 ~/start-asterisk.sh
 ```
 
-- 이 스크립트는 내부적으로 `proot-distro login debian -- asterisk -cvvv`를 실행합니다.
+- 이 스크립트는 내부적으로 `proot-distro login ubuntu -- asterisk -cvvv`를 실행합니다.
 - Asterisk가 콘솔 창에 로그를 계속 출력하며 실행됩니다. **끄려면 `Ctrl + C`**.
 - 다른 Termux 세션에서 상태를 확인하려면:
 
 ```bash
-proot-distro login debian -- asterisk -rx "core show channels"
+proot-distro login ubuntu -- asterisk -rx "core show channels"
 ```
 
 ### 이 기기의 Wi‑Fi IP 확인하기
@@ -78,7 +83,7 @@ pkg install -y iproute2 && ip -4 addr show wlan0
 ### 내선 비밀번호 다시 보기
 
 ```bash
-proot-distro login debian -- cat /root/.asterisk-accounts.txt
+proot-distro login ubuntu -- cat /root/.asterisk-accounts.txt
 ```
 
 ---
@@ -144,28 +149,41 @@ proot-distro login debian -- cat /root/.asterisk-accounts.txt
 
 ### `asterisk` 패키지 설치 중 오류가 났어요
 - `proot` 환경에는 **systemd가 없습니다.** 그래서 `systemctl` 관련 postinst 경고가 나올 수 있지만, 스크립트는 설치를 계속하고 마지막에 `asterisk` 바이너리가 실제로 있는지 확인합니다.
+- `E: Package 'asterisk' has no installation candidate`가 나온다면 `universe` 저장소가 꺼져 있을 수 있습니다. 스크립트는 설치 전에 `universe`를 자동으로 확인·추가하지만, 직접 확인하려면:
+  ```bash
+  proot-distro login ubuntu -- grep -E '^(Components|deb )' /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null
+  ```
 - 바이너리가 정말 없다면 스크립트가 오류를 내고 멈춥니다. 이때 Termux를 다시 열고 한 줄 설치 명령을 다시 실행해 보세요.
 
 ### "Asterisk already running" 같은 오류가 나요
 ```bash
-proot-distro login debian -- asterisk -rx "core stop now"
+proot-distro login ubuntu -- asterisk -rx "core stop now"
 ```
 실행 후 다시 `~/start-asterisk.sh`로 시작하세요.
 
 ### 설치를 처음부터 다시 하고 싶어요
 - **비밀번호는 유지**한 채 설정만 다시 쓰려면: 한 줄 설치 명령을 다시 실행하세요. (`/root/.asterisk-accounts.txt`가 있으면 비밀번호를 그대로 사용)
-- 원본 Asterisk 설정으로 되돌리려면 Debian 안에서 `*.orig` 파일을 복원하세요:
+- 원본 Asterisk 설정으로 되돌리려면 Ubuntu 안에서 `*.orig` 파일을 복원하세요:
   ```bash
-  proot-distro login debian -- bash -c 'cd /etc/asterisk && for f in pjsip.conf rtp.conf extensions.conf; do [ -f "$f.orig" ] && cp -a "$f.orig" "$f"; done'
+  proot-distro login ubuntu -- bash -c 'cd /etc/asterisk && for f in pjsip.conf rtp.conf extensions.conf; do [ -f "$f.orig" ] && cp -a "$f.orig" "$f"; done'
   ```
-- Debian 컨테이너를 완전히 지우려면:
+- Ubuntu 컨테이너를 완전히 지우려면:
   ```bash
-  proot-distro remove debian
+  proot-distro remove ubuntu
   ```
+
+### 예전 Debian 컨테이너 정리
+이전 버전 스크립트(Debian 12 기반)를 이미 실행했다면 예전 `debian` 컨테이너가 남아 있을 수 있습니다. 새 스크립트는 `ubuntu` 컨테이너를 따로 만들기 때문에 예전 컨테이너는 지워도 됩니다(선택 사항):
+
+```bash
+proot-distro remove debian
+```
+
+> `proot-distro list`로 설치된 컨테이너 목록을 확인할 수 있습니다. (v4에서는 `proot-distro list` 대신 컨테이너 폴더를 확인)
 
 ---
 
-## 설치되는 파일 (Debian 컨테이너 내부)
+## 설치되는 파일 (Ubuntu 컨테이너 내부)
 
 | 경로 | 설명 |
 | --- | --- |
