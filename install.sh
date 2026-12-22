@@ -38,9 +38,20 @@ command -v proot-distro >/dev/null 2>&1 || die "proot-distro 설치에 실패했
 # v5 이상: OCI 태그(debian:12)를 사용합니다.
 # v4 이하: 레거시 별칭(debian)을 사용합니다.
 detect_proot_distro_major() {
-  local version major
-  version="$(proot-distro --version 2>/dev/null | head -n 1 || true)"
-  major="$(printf '%s\n' "$version" | grep -oE '[0-9]+' | head -n 1 || true)"
+  local out major=""
+  # v4·v5 모두 `--help` 출력 끝에 버전이 들어 있습니다.
+  #  v5: "PRoot-Distro version '5.12.0' by ..."
+  #  v4: "Proot-Distro v4.38.0 by Termux ..."
+  out="$(proot-distro --help 2>&1 || true)"
+  major="$(printf '%s\n' "$out" | grep -oiE "(version[^0-9]{0,8}|proot-distro v)[0-9]+" | grep -oE '[0-9]+' | head -n 1 || true)"
+  # 그래도 못 찾으면 `--version` 출력으로 한 번 더 시도합니다.
+  if [ -z "$major" ]; then
+    out="$(proot-distro --version 2>&1 || true)"
+    major="$(printf '%s\n' "$out" | grep -oiE "(version[^0-9]{0,8}|proot-distro v)[0-9]+" | grep -oE '[0-9]+' | head -n 1 || true)"
+    if [ -z "$major" ]; then
+      major="$(printf '%s\n' "$out" | grep -oE '[0-9]+' | head -n 1 || true)"
+    fi
+  fi
   printf '%s' "${major:-0}"
 }
 
